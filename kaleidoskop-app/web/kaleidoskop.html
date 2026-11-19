@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="de">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<title>Kaleidoskop</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: randlose WebGL-Ansicht; eine schwebende Bedienkarte unten links (Messing wie ein Kaleidoskop-Rohr), die sich bei Ruhe ausblendet */
+:root{
+  --void:#050406;
+  --card:rgba(17,14,20,.80);
+  --fg:#efe8dc;
+  --dim:#a89f92;
+  --brass:#cfa85f;
+  --brass-soft:rgba(207,168,95,.18);
+  --line:rgba(239,232,220,.14);
+  /* Nur Schriften des Systems: keine Anfrage an fremde Server (Datenschutz), keine Schriftdateien im Paket */
+  --f-display:"Cormorant Garamond","Iowan Old Style",Georgia,serif;
+  --f-ui:"Jost","Avenir Next","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;background:var(--void);color:var(--fg);overflow:hidden}
+body{font-family:var(--f-ui);font-size:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#view.grabbing{cursor:grabbing}
+#view.nocursor{cursor:none}
+
+#panel{
+  position:fixed;
+  left:calc(16px + env(safe-area-inset-left,0px));
+  bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  width:min(318px,calc(100vw - 32px));
+  max-height:calc(100% - 32px);
+  overflow:auto;
+  box-sizing:border-box;
+  background:var(--card);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  border:1px solid var(--line);
+  border-top:2px solid var(--brass);
+  border-radius:12px;
+  padding:16px 18px 14px;
+  display:grid;gap:14px;
+  transition:opacity .7s ease,transform .7s ease;
+}
+#panel.idle{opacity:0;transform:translateY(10px);pointer-events:none}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{margin:0;font-family:var(--f-display);font-style:italic;font-weight:600;font-size:26px;line-height:1;letter-spacing:.01em}
+.sub{font-size:11px;color:var(--dim);letter-spacing:.06em}
+.row{display:grid;gap:6px}
+.lab{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--dim);display:flex;justify-content:space-between;gap:8px}
+.lab output{text-transform:none;letter-spacing:0;color:var(--fg);font-variant-numeric:tabular-nums}
+select{
+  font:inherit;color:var(--fg);background:var(--void);
+  border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%;
+}
+select:focus-visible,button:focus-visible,input[type=range]:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+optgroup,option{background:var(--void);color:var(--fg)}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{padding:7px 6px;text-align:center;cursor:pointer;font-size:13px;color:var(--dim);transition:background .2s,color .2s}
+.seg label+input+label{border-left:1px solid var(--line)}
+.seg input:checked+label{background:var(--brass-soft);color:var(--fg)}
+.seg input:focus-visible+label{outline:2px solid var(--brass);outline-offset:-2px}
+input[type=range]{width:100%;accent-color:var(--brass);margin:0}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
+.check input{accent-color:var(--brass);width:15px;height:15px;margin:0}
+.ends{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{
+  font:inherit;font-size:13px;color:var(--fg);background:transparent;
+  border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer;
+  transition:border-color .2s,background .2s;
+}
+button:hover{border-color:var(--brass);background:var(--brass-soft)}
+kbd{font-family:var(--f-ui);font-size:10px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}
+.keys{font-size:11px;line-height:1.6;color:var(--dim);border-top:1px solid var(--line);padding-top:10px}
+
+#hint{
+  position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translateX(-50%);
+  max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center;
+  background:var(--card);border:1px solid var(--line);border-radius:999px;
+  padding:8px 16px;font-size:13px;color:var(--fg);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  transition:opacity 1s ease;pointer-events:none;
+}
+#hint.gone{opacity:0}
+#nogl[hidden],#panel[hidden]{display:none}
+#nogl{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--fg)}
+@media (prefers-reduced-motion: reduce){#panel,#hint{transition:none}}
+</style>
+
+<canvas id="view" aria-label="Blick in das Kaleidoskop. Ziehen oder Mausrad dreht die Objektkammer."></canvas>
+<div id="hint">Ziehen oder Mausrad dreht die Kammer · <b>H</b> blendet das Menü aus</div>
+<div id="nogl" hidden>Dein Browser stellt kein WebGL bereit. Ohne WebGL kann das Kaleidoskop nicht in Echtzeit rechnen.</div>
+
+<aside id="panel" aria-label="Einstellungen">
+  <header><h1>Kaleidoskop</h1><span class="sub">nach Brewster, 1816</span></header>
+
+  <label class="row" for="mirror"><span class="lab">Spiegel</span>
+    <select id="mirror">
+      <optgroup label="Endloses Muster">
+        <option value="tri60">3 Spiegel · 60° · 60° · 60°</option>
+        <option value="tri45">3 Spiegel · 45° · 45° · 90°</option>
+        <option value="tri30">3 Spiegel · 30° · 60° · 90°</option>
+        <option value="sq">4 Spiegel · Quadrat</option>
+      </optgroup>
+      <optgroup label="Stern im Kreis">
+        <option value="w60">2 Spiegel · 60° · 6 Segmente</option>
+        <option value="w45">2 Spiegel · 45° · 8 Segmente</option>
+        <option value="w36">2 Spiegel · 36° · 10 Segmente</option>
+        <option value="w30">2 Spiegel · 30° · 12 Segmente</option>
+      </optgroup>
+    </select>
+  </label>
+
+  <div class="row"><span class="lab">Objektkammer</span>
+    <div class="seg" role="radiogroup" aria-label="Objektkammer">
+      <input type="radio" name="chamber" id="ch-dry" value="dry"><label for="ch-dry">Lose Glasteile</label>
+      <input type="radio" name="chamber" id="ch-oil" value="oil"><label for="ch-oil">In Öl</label>
+    </div>
+  </div>
+
+  <div class="row"><span class="lab">Ansicht</span>
+    <div class="seg" role="radiogroup" aria-label="Ansicht">
+      <input type="radio" name="viewmode" id="vm-full" value="full"><label for="vm-full">Ganzer Bildschirm</label>
+      <input type="radio" name="viewmode" id="vm-eye" value="eye"><label for="vm-eye">Guckloch</label>
+    </div>
+  </div>
+
+  <div class="row">
+    <label class="check" for="auto"><input type="checkbox" id="auto">Automatisch drehen</label>
+    <input type="range" id="speed" min="-0.8" max="0.8" step="0.01" aria-label="Drehtempo">
+    <div class="ends"><span>← links</span><span>Tempo</span><span>rechts →</span></div>
+  </div>
+
+  <label class="row" for="size"><span class="lab">Bildgröße</span>
+    <input type="range" id="size" min="0.14" max="1.2" step="0.01">
+  </label>
+
+  <label class="row" for="refl"><span class="lab">Spiegelgüte <output id="reflOut" for="refl"></output></span>
+    <input type="range" id="refl" min="0.82" max="1" step="0.005">
+  </label>
+
+  <div class="btns">
+    <button id="shake" type="button">Schütteln<kbd>S</kbd></button>
+    <button id="refill" type="button">Neu befüllen<kbd>N</kbd></button>
+    <button id="fs" type="button">Vollbild<kbd>F</kbd></button>
+  </div>
+
+  <div class="keys">Leertaste: Auto an/aus · ← → drehen · M: Spiegel · E: Guckloch · O: Öl · +/−: Größe · H: Menü</div>
+</aside>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const view = $('#view'), panel = $('#panel'), hint = $('#hint');
+const gl = view.getContext('webgl', { alpha:false, antialias:false, preserveDrawingBuffer:false, powerPreference:'high-performance' });
+if (!gl) { $('#nogl').hidden = false; panel.hidden = true; hint.hidden = true; return; }
+
+/* ---------- Grundgrößen ---------- */
+const TEX = 1024, HALF = TEX / 2;   // Textur der Objektkammer, Einheit 1 = Kammerradius
+const RW = 0.97;                    // Innenwand der Kammer
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rgba = (c, a, k = 1) => `rgba(${Math.round(c[0]*k)},${Math.round(c[1]*k)},${Math.round(c[2]*k)},${a})`;
+const tint = (c, t) => c.map(v => v + (255 - v) * t);
+
+/* Spiegelanordnungen: Polygone (Kachelung) oder Keile (Rosette) */
+const MIRRORS = {
+  tri60: { poly: [[0,-1],[Math.cos(Math.PI/6),0.5],[-Math.cos(Math.PI/6),0.5]] },
+  tri45: { poly: [[0,0],[1,0],[0,1]] },
+  tri30: { poly: [[0,0],[1,0],[0,Math.sqrt(3)]] },
+  sq:    { poly: [[0,0],[1,0],[1,1],[0,1]] },
+  w60:   { wedge: Math.PI/3 },
+  w45:   { wedge: Math.PI/4 },
+  w36:   { wedge: Math.PI/5 },
+  w30:   { wedge: Math.PI/6 },
+};
+const MIRROR_KEYS = Object.keys(MIRRORS);
+
+/* ---------- Zustand ---------- */
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const S = { mirror:'tri60', chamber:'dry', eye:false, auto:!reduced, speed:0.25, size:0.38, refl:0.95, oled:true, vivid:1.0,   // immer OLED mit voller Farbkraft
+            angle:0, omega:0, dragging:false, lastMove:0, keyTurn:0, ui:true };
+try {
+  const saved = JSON.parse(localStorage.getItem('kaleidoskop.v3') || 'null');
+  const older = saved ? null : JSON.parse(localStorage.getItem('kaleidoskop.v2') || 'null');
+  if (saved) for (const k of ['mirror','chamber','eye','auto','speed','size','refl']) if (k in saved) S[k] = saved[k];
+  if (older) for (const k of ['mirror','chamber','eye','size','refl']) if (k in older) S[k] = older[k];
+} catch (e) {}
+if (!MIRRORS[S.mirror]) S.mirror = 'tri60';
+function save() {
+  try { localStorage.setItem('kaleidoskop.v3', JSON.stringify({ mirror:S.mirror, chamber:S.chamber, eye:S.eye, auto:S.auto, speed:S.speed, size:S.size, refl:S.refl })); } catch (e) {}
+}
+
+/* ---------- Objektkammer: Mattscheibe ---------- */
+const cell = document.createElement('canvas'); cell.width = cell.height = TEX;
+const cx = cell.getContext('2d');
+const diffuser = makeDiffuser(false), diffuserNeutral = makeDiffuser(true);
+
+/* neutral = rein weißes Licht für den OLED-Modus: lässt sich im Shader exakt herausrechnen, der Hintergrund wird schwarz */
+function makeDiffuser(neutral) {
+  const c = document.createElement('canvas'); c.width = c.height = TEX;
+  const d = c.getContext('2d');
+  const g = d.createRadialGradient(HALF, HALF, 0, HALF, HALF, HALF * 1.05);
+  if (neutral) { g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#f8f8f8'); g.addColorStop(1, '#dedede'); }
+  else { g.addColorStop(0, '#fffdf8'); g.addColorStop(0.55, '#fbf6ec'); g.addColorStop(1, '#e4d9c6'); }
+  d.fillStyle = g; d.fillRect(0, 0, TEX, TEX);
+  for (let i = 0; i < 70; i++) {
+    const x = Math.random() * TEX, y = Math.random() * TEX, r = rnd(40, 230);
+    const b = d.createRadialGradient(x, y, 0, x, y, r);
+    b.addColorStop(0, Math.random() < 0.5 ? (neutral ? 'rgba(222,222,222,0.10)' : 'rgba(236,222,196,0.10)') : 'rgba(255,255,255,0.13)');
+    b.addColorStop(1, 'rgba(255,255,255,0)');
+    d.fillStyle = b; d.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  const img = d.getImageData(0, 0, TEX, TEX), a = img.data;
+  for (let i = 0; i < a.length; i += 4) { const n = (Math.random() - 0.5) * 7; a[i] += n; a[i+1] += n; a[i+2] += n; }
+  d.putImageData(img, 0, 0);
+  return c;
+}
+
+/* ---------- Glasteile ---------- */
+const GLASS = [
+  [205, 16, 52],   // Rubin
+  [232, 36, 30],   // Signalrot
+  [244, 96, 14],   // Orange
+  [250, 162, 10],  // Bernstein
+  [248, 214, 18],  // Zitrin
+  [150, 204, 22],  // Hellgrün
+  [12, 158, 78],   // Smaragd
+  [0, 166, 158],   // Türkis
+  [12, 138, 222],  // Himmelblau
+  [26, 56, 200],   // Kobalt
+  [94, 34, 188],   // Violett
+  [168, 28, 170],  // Purpur
+  [234, 36, 128],  // Magenta
+  [244, 100, 158], // Rosé
+];
+
+function shard(col, size) {
+  const k = 3 + Math.floor(Math.random() * 5);
+  const pts = [];
+  for (let i = 0; i < k; i++) {
+    const a = (i / k) * Math.PI * 2 + rnd(-0.35, 0.35) * (Math.PI * 2 / k);
+    const d = size * rnd(0.6, 1);
+    pts.push([Math.cos(a) * d, Math.sin(a) * d]);
+  }
+  const mx = pts.reduce((s, p) => s + p[0], 0) / k, my = pts.reduce((s, p) => s + p[1], 0) / k;
+  const path = new Path2D();
+  pts.forEach((p, i) => i ? path.lineTo(p[0] - mx, p[1] - my) : path.moveTo(p[0] - mx, p[1] - my));
+  path.closePath();
+  const g = cx.createRadialGradient(-size * 0.2, -size * 0.25, 0, 0, 0, size * 1.05);
+  g.addColorStop(0, rgba(tint(col, 0.22), 0.9));
+  g.addColorStop(0.6, rgba(col, 0.93));
+  g.addColorStop(1, rgba(col, 0.96, 0.7));
+  const hi = new Path2D();
+  hi.ellipse(-size * 0.18, -size * 0.22, size * 0.34, size * 0.1, rnd(-0.6, 0.6), 0, Math.PI * 2);
+  let bub = null;
+  if (Math.random() < 0.4) {
+    bub = new Path2D();
+    const nb = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < nb; i++) {
+      const a = Math.random() * Math.PI * 2, d = size * rnd(0, 0.4), br = size * rnd(0.03, 0.07);
+      bub.moveTo(Math.cos(a) * d + br, Math.sin(a) * d);
+      bub.arc(Math.cos(a) * d, Math.sin(a) * d, br, 0, Math.PI * 2);
+    }
+  }
+  return { kind:'disc', r: size * 0.8, area: Math.PI * size * size * 0.64, path, grad: g,
+           edge: rgba(col, 0.9, 0.42), ew: rnd(0.004, 0.008), hi, hiFill: 'rgba(255,255,255,0.22)',
+           bub, stripe: null, roll: 0.3, dens: rnd(1.08, 1.5) };
+}
+
+function bead(col, size) {
+  const path = new Path2D(); path.arc(0, 0, size, 0, Math.PI * 2);
+  const g = cx.createRadialGradient(-size * 0.35, -size * 0.35, 0, 0, 0, size);
+  const opaque = Math.random() < 0.3;
+  g.addColorStop(0, rgba(tint(col, 0.4), opaque ? 1 : 0.93));
+  g.addColorStop(0.55, rgba(col, opaque ? 1 : 0.93));
+  g.addColorStop(1, rgba(col, 1, 0.45));
+  const hi = new Path2D(); hi.arc(-size * 0.36, -size * 0.38, size * 0.2, 0, Math.PI * 2);
+  return { kind:'disc', r: size, area: Math.PI * size * size, path, grad: g,
+           edge: rgba(col, 0.6, 0.3), ew: size * 0.08, hi, hiFill: 'rgba(255,255,255,0.5)',
+           bub: null, stripe: null, roll: 1, dens: rnd(0.75, 1.35) };
+}
+
+/* Längliche Teile: Glasstäbchen (glatt oder gestreift) und lange Splitter */
+function rod(col, L, w) {
+  const path = new Path2D();
+  const splinter = Math.random() < 0.45;
+  if (splinter) {
+    const n = 4 + Math.floor(Math.random() * 3), top = [], bot = [];
+    for (let i = 0; i <= n; i++) {
+      const t = -L / 2 + L * i / n, taper = 1 - Math.pow(Math.abs(2 * i / n - 1), 2) * 0.75;
+      top.push([t, -w / 2 * taper * rnd(0.7, 1.1)]);
+      bot.push([t,  w / 2 * taper * rnd(0.7, 1.1)]);
+    }
+    top.forEach((p, i) => i ? path.lineTo(p[0], p[1]) : path.moveTo(p[0], p[1]));
+    for (let i = bot.length - 1; i >= 0; i--) path.lineTo(bot[i][0], bot[i][1]);
+    path.closePath();
+  } else {
+    const h = w / 2;
+    path.moveTo(-L / 2 + h, -h); path.lineTo(L / 2 - h, -h);
+    path.arc(L / 2 - h, 0, h, -Math.PI / 2, Math.PI / 2);
+    path.lineTo(-L / 2 + h, h);
+    path.arc(-L / 2 + h, 0, h, Math.PI / 2, Math.PI * 1.5);
+    path.closePath();
+  }
+  // Stäbchen sind rund: hell in der Mitte, dunkel an den Flanken
+  const g = cx.createLinearGradient(0, -w / 2, 0, w / 2);
+  g.addColorStop(0, rgba(col, 0.96, 0.55));
+  g.addColorStop(0.32, rgba(tint(col, 0.2), 0.9));
+  g.addColorStop(0.6, rgba(col, 0.92));
+  g.addColorStop(1, rgba(col, 0.96, 0.5));
+  const hi = new Path2D(); hi.rect(-L / 2 + w * 0.6, -w * 0.3, L - w * 1.2, w * 0.11);
+  let stripe = null, stripeCol = null;
+  if (!splinter && Math.random() < 0.45) {   // gedrehter Filigran-Stab
+    stripe = new Path2D();
+    for (let x = -L / 2 - w; x < L / 2 + w; x += w * 0.85) { stripe.moveTo(x, -w / 2); stripe.lineTo(x + w * 0.7, w / 2); }
+    stripeCol = rgba(pick(GLASS), 0.85);
+  }
+  return { kind:'rod', L, w, r: w / 2 * 1.1, area: L * w * (splinter ? 0.7 : 0.95), path, grad: g,
+           edge: rgba(col, 0.9, 0.4), ew: w * 0.08, hi, hiFill: 'rgba(255,255,255,0.3)',
+           bub: null, stripe, stripeCol, roll: 0, dens: rnd(1.1, 1.5) };
+}
+
+function makeBody() {
+  const roll = Math.random(), col = pick(GLASS);
+  if (roll < 0.42) return shard(col, rnd(0.09, 0.18));
+  if (roll < 0.72) return rod(col, rnd(0.2, 0.42), rnd(0.045, 0.075));
+  if (roll < 0.94) return bead(col, rnd(0.045, 0.08));
+  return bead(col, rnd(0.024, 0.034));
+}
+
+/* Physik arbeitet mit Kreisen; Stäbe bestehen aus einer starren Kette von Kreisen */
+let bodies = [], parts = [], rods = [];
+function addPart(b, x, y, r) {
+  const p = { x, y, px: x, py: y, r, m: r * r, body: b, a: 0, w: 0, roll: b.roll, dens: b.dens };
+  b.parts.push(p); parts.push(p);
+  return p;
+}
+function fill() {
+  bodies = []; parts = []; rods = [];
+  let area = 0;
+  const target = 0.66 * Math.PI * RW * RW;
+  while (area < target) {
+    const b = makeBody();
+    area += b.area;
+    b.parts = [];
+    const reach = b.kind === 'rod' ? b.L / 2 : b.r;
+    const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (RW - reach);
+    const x0 = Math.cos(a) * d, y0 = Math.sin(a) * d, ang = Math.random() * Math.PI * 2;
+    if (b.kind === 'rod') {
+      const r = b.r, n = clamp(Math.ceil((b.L - 2 * r) / (1.4 * r)) + 1, 2, 9);
+      b.offs = [];
+      for (let i = 0; i < n; i++) {
+        const t = -(b.L / 2 - r) + (b.L - 2 * r) * i / (n - 1);
+        b.offs.push(t);
+        addPart(b, x0 + Math.cos(ang) * t, y0 + Math.sin(ang) * t, r);
+      }
+      rods.push(b);
+    } else {
+      addPart(b, x0, y0, b.r).a = ang;
+    }
+    bodies.push(b);
+  }
+  shapeMatch();
+  for (let i = 0; i < 700; i++) {
+    step(1 / 480);
+    if (i < 300) for (const p of parts) { p.px = p.x; p.py = p.y; }
+  }
+}
+
+/* ---------- Physik (Verlet mit weicher Positionskorrektur) ---------- */
+function step(h) {
+  const oil = S.chamber === 'oil';
+  S.angle += S.omega * h;
+  const G = oil ? 1.2 : 2.2;
+  const keep = oil ? 0.993 : 0.998;
+  for (const p of parts) {
+    let vx = (p.x - p.px) * keep, vy = (p.y - p.py) * keep;
+    if (oil) {   // das Öl wird von der Kammer mitgenommen
+      vx += (-S.omega * p.y * h - vx) * 0.01;
+      vy += ( S.omega * p.x * h - vy) * 0.01;
+    }
+    const gy = oil ? G * (p.dens - 1) : G;
+    p.px = p.x; p.py = p.y;
+    p.x += vx; p.y += vy + gy * h * h;
+    p.a += p.w * h;
+    p.w *= 0.995;
+  }
+  for (let it = 0; it < 3; it++) { collide(h, oil); walls(h, oil); shapeMatch(); }
+}
+
+function collide(h, oil) {
+  const n = parts.length, fr = oil ? 0.008 : 0.015;
+  for (let i = 0; i < n; i++) {
+    const a = parts[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = parts[j];
+      if (a.body === b.body) continue;
+      // Die Kammer hat etwas Tiefe: Teile dürfen leicht übereinander gleiten
+      const rr = (a.r + b.r) * 0.84;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      if (dx > rr || dx < -rr || dy > rr || dy < -rr) continue;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= rr * rr || d2 < 1e-12) continue;
+      const d = Math.sqrt(d2), ov = (rr - d) / d * 0.5;
+      const wa = b.m / (a.m + b.m), wb = 1 - wa;
+      a.x -= dx * ov * wa; a.y -= dy * ov * wa;
+      b.x += dx * ov * wb; b.y += dy * ov * wb;
+      const tx = -dy / d, ty = dx / d;
+      const rvx = (b.x - b.px) - (a.x - a.px), rvy = (b.y - b.py) - (a.y - a.py);
+      const vt = rvx * tx + rvy * ty;
+      a.px -= tx * vt * fr * wa; a.py -= ty * vt * fr * wa;
+      b.px += tx * vt * fr * wb; b.py += ty * vt * fr * wb;
+      a.w += vt / h / a.r * 0.004 * a.roll;
+      b.w -= vt / h / b.r * 0.004 * b.roll;
+    }
+  }
+}
+
+function walls(h, oil) {
+  // Die Wand nimmt die Teile auf einer Seite mit hoch, oben rutschen sie über die Mitte wieder ab
+  const wallV = S.omega * RW, mu = oil ? 0.02 : 0.07;
+  for (const p of parts) {
+    const d = Math.hypot(p.x, p.y), lim = RW - p.r;
+    if (d <= lim || d < 1e-9) continue;
+    const nx = p.x / d, ny = p.y / d;
+    p.x = nx * lim; p.y = ny * lim;
+    const tx = -ny, ty = nx;
+    const vt = ((p.x - p.px) * tx + (p.y - p.py) * ty) / h;
+    const rel = wallV - vt;
+    p.px -= tx * rel * mu * h; p.py -= ty * rel * mu * h;
+    p.w += (rel / p.r * p.roll - p.w) * 0.03;
+  }
+}
+
+function shapeMatch() {
+  for (const b of rods) {
+    const ps = b.parts, n = ps.length;
+    let mx = 0, my = 0;
+    for (const p of ps) { mx += p.x; my += p.y; }
+    mx /= n; my /= n;
+    let dx = 0, dy = 0;
+    for (let i = 0; i < n; i++) { dx += b.offs[i] * (ps[i].x - mx); dy += b.offs[i] * (ps[i].y - my); }
+    const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+    for (let i = 0; i < n; i++) { ps[i].x = mx + dx * b.offs[i]; ps[i].y = my + dy * b.offs[i]; }
+    b.cx = mx; b.cy = my; b.ang = Math.atan2(dy, dx);
+  }
+}
+
+/* ---------- Kammer zeichnen ---------- */
+function drawCell() {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.globalCompositeOperation = 'source-over';
+  cx.fillStyle = S.oled ? '#dedede' : '#e4d9c6'; cx.fillRect(0, 0, TEX, TEX);
+  const c = Math.cos(S.angle), s = Math.sin(S.angle);
+  cx.setTransform(c, s, -s, c, HALF, HALF);
+  cx.drawImage(S.oled ? diffuserNeutral : diffuser, -HALF, -HALF);
+  for (const b of bodies) {
+    let x, y, ang;
+    if (b.kind === 'rod') { x = b.cx; y = b.cy; ang = b.ang; }
+    else { const p = b.parts[0]; x = p.x; y = p.y; ang = p.a; }
+    const pc = Math.cos(ang) * HALF, ps = Math.sin(ang) * HALF;
+    cx.setTransform(pc, ps, -ps, pc, HALF + x * HALF, HALF + y * HALF);
+    cx.globalCompositeOperation = 'multiply';   // Glas filtert das Licht: Farben mischen sich subtraktiv
+    cx.fillStyle = b.grad; cx.fill(b.path);
+    cx.save(); cx.clip(b.path);
+    if (b.stripe) { cx.lineWidth = b.w * 0.2; cx.strokeStyle = b.stripeCol; cx.stroke(b.stripe); }
+    cx.globalCompositeOperation = 'screen';     // Lichtreflex auf der Glasoberfläche
+    cx.fillStyle = b.hiFill; cx.fill(b.hi);
+    cx.restore();
+    cx.globalCompositeOperation = 'multiply';
+    cx.lineWidth = b.ew; cx.strokeStyle = b.edge; cx.stroke(b.path);
+    if (b.bub) { cx.lineWidth = 0.003; cx.stroke(b.bub); }
+  }
+  cx.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- WebGL: Spiegelung ---------- */
+const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+const FS = `
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uScale;
+uniform vec3 uL[4];
+uniform int uN;
+uniform vec3 uAtt;
+uniform float uLimit;
+uniform float uEye;
+uniform vec3 uOled; // an (1), Schwarz, Farbkraft
+void main(){
+  vec2 fc = gl_FragCoord.xy - 0.5*uRes;
+  vec2 p = vec2(fc.x, -fc.y) / uScale;
+  float r0 = length(p);
+  float n = 0.0;
+  for(int k=0;k<160;k++){
+    bool hit = false;
+    for(int i=0;i<4;i++){
+      if(i>=uN) break;
+      float s = dot(uL[i].xy, p) - uL[i].z;
+      if(s < 0.0){ p -= 2.0*s*uL[i].xy; n += 1.0; hit = true; }
+    }
+    if(!hit) break;
+  }
+  float e = 1e3;
+  for(int i=0;i<4;i++){ if(i>=uN) break; e = min(e, dot(uL[i].xy, p) - uL[i].z); }
+  vec3 col = texture2D(uTex, p*0.5 + 0.5).rgb;
+  col *= pow(uAtt, vec3(n));
+  float px = 1.0/uScale;
+  col *= mix(0.72, 1.0, smoothstep(0.0, 1.6*px, e));
+  if(uLimit > 0.0){
+    col *= mix(1.0, 0.62, smoothstep(0.86*uLimit, uLimit, r0));
+    col *= 1.0 - smoothstep(uLimit - 2.0*px, uLimit, r0);
+  }
+  if(uEye > 0.0){
+    float d = length(fc);
+    col *= mix(1.0, 0.55, smoothstep(0.82*uEye, uEye, d));
+    col *= 1.0 - smoothstep(uEye - 1.5, uEye + 0.5, d);
+  }
+  if(uOled.x > 0.5){
+    // OLED-Modus: schwarzer Hintergrund – das (hier neutral weiße) Licht der Mattscheibe fällt weg, nur die Farbe
+    // der Gläser leuchtet: der allen Farbanteilen gemeinsame Weißanteil wird abgezogen.
+    // Dazu: blasse Farben gewinnen viel, satte wenig; dunkles Glimmen wird echtes Schwarz; S-Kurve für Kontrast.
+    vec3 c = pow(col, vec3(2.2));
+    c = max(c - vec3(min(c.r, min(c.g, c.b))), 0.0) * 1.6;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float hi = max(c.r, max(c.g, c.b));
+    float sat = (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-4);
+    c = max(vec3(l) + (c - vec3(l)) * (1.0 + uOled.z * (0.5 + 1.6 * (1.0 - sat))), 0.0);
+    float b = 0.035 * uOled.y;
+    c = max(c - vec3(b), 0.0) / (1.0 - b);
+    col = pow(min(c, vec3(1.0)), vec3(1.0/2.2));
+    col = mix(col, col*col*(3.0 - 2.0*col), 0.375);
+  }
+  gl_FragColor = vec4(col, 1.0);
+}`;
+function compile(type, src) {
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+const aLoc = gl.getAttribLocation(prog, 'a');
+gl.enableVertexAttribArray(aLoc);
+gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+const U = {};
+for (const n of ['uTex','uRes','uScale','uL','uN','uAtt','uLimit','uEye','uOled']) U[n] = gl.getUniformLocation(prog, n);
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.uniform1i(U.uTex, 0);
+
+let M;
+function buildMirror(key) {
+  const m = MIRRORS[key], L = new Float32Array(12);
+  if (m.poly) {
+    const k = m.poly.length;
+    const cxm = m.poly.reduce((s, v) => s + v[0], 0) / k, cym = m.poly.reduce((s, v) => s + v[1], 0) / k;
+    let v = m.poly.map(p => [p[0] - cxm, p[1] - cym]);
+    const far = Math.max(...v.map(p => Math.hypot(p[0], p[1])));
+    v = v.map(p => [p[0] / far * 0.52, p[1] / far * 0.52]);
+    let span = 0;
+    for (let i = 0; i < k; i++) {
+      const A = v[i], B = v[(i + 1) % k];
+      const ex = B[0] - A[0], ey = B[1] - A[1], len = Math.hypot(ex, ey);
+      span = Math.max(span, len);
+      let nx = -ey / len, ny = ex / len;
+      if (nx * -A[0] + ny * -A[1] < 0) { nx = -nx; ny = -ny; }   // Normale zeigt ins Innere
+      L.set([nx, ny, nx * A[0] + ny * A[1]], i * 3);
+    }
+    return { L, n: k, limit: 0, span };
+  }
+  const th = m.wedge;
+  [-Math.PI / 2 - th / 2, -Math.PI / 2 + th / 2].forEach((phi, i) => {
+    const dx = Math.cos(phi), dy = Math.sin(phi);
+    let nx = -dy, ny = dx;
+    if (ny > 0) { nx = -nx; ny = -ny; }   // Keil öffnet nach oben (−y)
+    L.set([nx, ny, 0], i * 3);
+  });
+  return { L, n: 2, limit: 0.9, span: 0 };
+}
+function applyMirror() {
+  M = buildMirror(S.mirror);
+  gl.uniform3fv(U.uL, M.L);
+  gl.uniform1i(U.uN, M.n);
+  gl.uniform1f(U.uLimit, M.limit);
+}
+
+let W = 0, H = 0;
+function resize() {
+  let dpr = Math.min(2, window.devicePixelRatio || 1);
+  const maxPx = 4.2e6;
+  if (innerWidth * innerHeight * dpr * dpr > maxPx) dpr = Math.sqrt(maxPx / (innerWidth * innerHeight));
+  W = Math.round(innerWidth * dpr); H = Math.round(innerHeight * dpr);
+  view.width = W; view.height = H;
+  gl.viewport(0, 0, W, H);
+  gl.uniform2f(U.uRes, W, H);
+}
+
+function render() {
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, cell);
+  const minDim = Math.min(W, H);
+  const scale = M.limit ? (0.47 * minDim / M.limit) * (S.size / 0.38) : S.size * minDim / M.span;
+  gl.uniform1f(U.uScale, scale);
+  const t = clamp((0.95 - S.refl) / 0.13, 0, 1);    // hinten belegte Glasspiegel färben leicht grünlich
+  gl.uniform3f(U.uAtt, S.refl * (1 - 0.025 * t), S.refl, S.refl * (1 - 0.015 * t));
+  gl.uniform1f(U.uEye, S.eye ? 0.47 * minDim : 0);
+  gl.uniform3f(U.uOled, S.oled ? 1 : 0, 0.5, S.vivid);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* ---------- Ablauf ---------- */
+/* Feste Physik-Schritte nach Uhrzeit: die Drehung bleibt gleichmäßig, auch wenn einzelne Bilder länger brauchen */
+const STEP = 1 / 480;
+let last = performance.now(), acc = 0;
+function frame(now) {
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  if (S.dragging) {
+    if (now - S.lastMove > 50) S.omega *= Math.exp(-dt * 10);
+  } else if (S.keyTurn) {
+    S.omega += (S.keyTurn * 0.9 - S.omega) * (1 - Math.exp(-dt * 3));
+  } else {
+    const target = S.auto ? S.speed : 0;
+    S.omega += (target - S.omega) * (1 - Math.exp(-dt * 2.5));
+    if (Math.abs(target - S.omega) < 1e-4) S.omega = target;
+  }
+  acc += dt;
+  let n = 0;
+  while (acc >= STEP && n < 60) { step(STEP); acc -= STEP; n++; }
+  if (n === 60) acc = 0;
+  drawCell();
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Bedienung ---------- */
+const ui = {
+  mirror: $('#mirror'), auto: $('#auto'), speed: $('#speed'), size: $('#size'), refl: $('#refl'), reflOut: $('#reflOut'),
+  dry: $('#ch-dry'), oil: $('#ch-oil'), full: $('#vm-full'), eye: $('#vm-eye'),
+};
+function syncUI() {
+  ui.mirror.value = S.mirror;
+  ui.auto.checked = S.auto;
+  ui.speed.value = S.speed;
+  ui.size.value = S.size;
+  ui.refl.value = S.refl;
+  (S.chamber === 'oil' ? ui.oil : ui.dry).checked = true;
+  (S.eye ? ui.eye : ui.full).checked = true;
+  ui.reflOut.textContent = `${(S.refl * 100).toFixed(1).replace('.', ',')} % · ${S.refl >= 0.92 ? 'Oberflächenspiegel' : 'Glasspiegel'}`;
+}
+ui.mirror.addEventListener('change', () => { S.mirror = ui.mirror.value; applyMirror(); save(); });
+ui.auto.addEventListener('change', () => { S.auto = ui.auto.checked; save(); });
+ui.speed.addEventListener('input', () => { S.speed = +ui.speed.value; if (!S.auto) { S.auto = true; ui.auto.checked = true; } save(); });
+ui.size.addEventListener('input', () => { S.size = +ui.size.value; save(); });
+ui.refl.addEventListener('input', () => { S.refl = +ui.refl.value; syncUI(); save(); });
+for (const r of document.querySelectorAll('input[name=chamber]')) r.addEventListener('change', () => { S.chamber = r.value; save(); });
+for (const r of document.querySelectorAll('input[name=viewmode]')) r.addEventListener('change', () => { S.eye = r.value === 'eye'; save(); });
+
+function shake() {
+  for (const p of parts) { p.px -= rnd(-1, 1) * 0.02; p.py -= rnd(-1.4, 0.2) * 0.025; p.w += rnd(-3, 3); }
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+$('#shake').addEventListener('click', shake);
+$('#refill').addEventListener('click', fill);
+$('#fs').addEventListener('click', toggleFullscreen);
+
+let wakeLock = null;
+function wake() {
+  if (wakeLock || !navigator.wakeLock) return;
+  navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {});
+}
+
+/* Ziehen: wie das Drehen am Ring der Objektkammer */
+const drag = { x: 0, t: 0, ang: 0 };
+const angAt = e => Math.atan2(e.clientY - innerHeight / 2, e.clientX - innerWidth / 2);
+view.addEventListener('pointerdown', e => {
+  view.setPointerCapture(e.pointerId);
+  S.dragging = true; drag.x = e.clientX; drag.t = performance.now(); drag.ang = angAt(e);
+  view.classList.add('grabbing'); wake();
+});
+view.addEventListener('pointermove', e => {
+  if (!S.dragging) return;
+  const now = performance.now(), dts = Math.max(4, now - drag.t) / 1000;
+  const r = Math.hypot(e.clientX - innerWidth / 2, e.clientY - innerHeight / 2);
+  const a = angAt(e);
+  let dA;
+  if (r > 70) { dA = a - drag.ang; if (dA > Math.PI) dA -= 2 * Math.PI; if (dA < -Math.PI) dA += 2 * Math.PI; }
+  else dA = (e.clientX - drag.x) * 0.005;
+  drag.ang = a; drag.x = e.clientX; drag.t = now;
+  S.omega += (clamp(dA / dts, -6, 6) - S.omega) * 0.4;
+  S.lastMove = now;
+});
+const endDrag = () => { S.dragging = false; view.classList.remove('grabbing'); };
+view.addEventListener('pointerup', endDrag);
+view.addEventListener('pointercancel', endDrag);
+view.addEventListener('wheel', e => {
+  e.preventDefault();
+  S.omega = clamp(S.omega + e.deltaY * 0.0015 + e.deltaX * 0.0015, -4, 4);
+  wake();
+}, { passive: false });
+
+/* Menü blendet sich bei Ruhe aus */
+let idleTimer = 0;
+function poke() {
+  if (!S.ui) return;
+  panel.classList.remove('idle'); view.classList.remove('nocursor');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (panel.matches(':hover') || panel.contains(document.activeElement)) return poke();
+    panel.classList.add('idle'); view.classList.add('nocursor');
+  }, 3500);
+}
+window.addEventListener('pointermove', poke);
+window.addEventListener('pointerdown', poke);
+
+let hintTimer = 0;
+function toast(text, ms = 4000) {
+  hint.textContent = text; hint.classList.remove('gone');
+  clearTimeout(hintTimer); hintTimer = setTimeout(() => hint.classList.add('gone'), ms);
+}
+
+window.addEventListener('keydown', e => {
+  const tag = e.target.tagName;
+  if (tag === 'SELECT' || (tag === 'INPUT' && e.target.type === 'range')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === ' ') { e.preventDefault(); S.auto = !S.auto; syncUI(); save(); toast(S.auto ? 'Automatisch drehen: an' : 'Automatisch drehen: aus', 1800); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); S.keyTurn = -1; }
+  else if (k === 'ArrowRight') { e.preventDefault(); S.keyTurn = 1; }
+  else if (k === 'f' || k === 'F') toggleFullscreen();
+  else if (k === 'e' || k === 'E') { S.eye = !S.eye; syncUI(); save(); }
+  else if (k === 'o' || k === 'O') { S.chamber = S.chamber === 'oil' ? 'dry' : 'oil'; syncUI(); save(); toast(S.chamber === 'oil' ? 'Objektkammer mit Öl' : 'Lose Glasteile', 1800); }
+  else if (k === 'm' || k === 'M') {
+    S.mirror = MIRROR_KEYS[(MIRROR_KEYS.indexOf(S.mirror) + (e.shiftKey ? MIRROR_KEYS.length - 1 : 1)) % MIRROR_KEYS.length];
+    applyMirror(); syncUI(); save();
+    toast(ui.mirror.selectedOptions[0].textContent, 1800);
+  }
+  else if (k === 's' || k === 'S') shake();
+  else if (k === 'n' || k === 'N') fill();
+  else if (k === '+' || k === '=') { S.size = clamp(S.size * 1.08, 0.14, 1.2); syncUI(); save(); }
+  else if (k === '-' || k === '_') { S.size = clamp(S.size / 1.08, 0.14, 1.2); syncUI(); save(); }
+  else if (k === 'h' || k === 'H') {
+    S.ui = !S.ui; panel.hidden = !S.ui;
+    if (S.ui) poke(); else { view.classList.add('nocursor'); toast('Menü ausgeblendet · H holt es zurück', 2200); }
+  }
+});
+window.addEventListener('keyup', e => {
+  if ((e.key === 'ArrowLeft' && S.keyTurn < 0) || (e.key === 'ArrowRight' && S.keyTurn > 0)) S.keyTurn = 0;
+});
+window.addEventListener('resize', resize);
+
+/* ---------- Start ---------- */
+syncUI();
+applyMirror();
+resize();
+fill();
+S.omega = S.auto ? S.speed : 0;
+poke();
+toast('Ziehen oder Mausrad dreht die Kammer · H blendet das Menü aus', 6000);
+requestAnimationFrame(frame);
+})();
+</script>

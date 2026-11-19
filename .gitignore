@@ -1,0 +1,25 @@
+# Generated: build output, release files, tools
+/kaleidoskop-app/target/
+/kaleidoskop-app/android/out/
+/dist/
+/.tools/
+
+# Public release repository (a separate git repository in this subfolder)
+/release-repo/
+
+# Old deliveries, videos and comparison images in the project folder
+/*.apk
+/*.tar.gz
+/*.zip
+/*.mp4
+/*.png
+/kaleidoskop.html
+/Kaleidoskop.desktop
+/kaleidoskop-v*/
+
+# Blender intermediate results (created by render_pieces.py)
+/blender/teile/
+/blender/probe/
+
+# Python caches
+__pycache__/

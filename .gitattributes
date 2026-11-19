@@ -1,0 +1,2 @@
+# Glass pieces (up to 130 MB) go through Git LFS: GitHub accepts single files only up to 100 MB
+*.bin filter=lfs diff=lfs merge=lfs -text
