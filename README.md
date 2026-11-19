@@ -35,6 +35,24 @@ bundled by its open-source dependencies (see the generated third-party notices).
 
 After cloning, fetch the glass pieces with `git lfs pull` if they show up as small pointer files.
 
+## Android signing
+
+Android only installs an update if it is signed with the same key as the installed app, so all public APKs
+must be signed with the same release key. The key lives outside the repository in
+`~/.android/kaleidoskop-release.jks` (alias `kaleidoskop`; another path can be set with `KALEIDOSKOP_KEYSTORE`).
+`build-apk.sh` signs with it and asks for its password (or reads it from `KALEIDOSKOP_KS_PASS`); without it,
+the APK is signed with the development key for testing, and `release.sh` refuses to build a release.
+
+Created once with:
+
+```
+~/.local/jdk/jdk-*/bin/keytool -genkeypair -keystore ~/.android/kaleidoskop-release.jks -alias kaleidoskop \
+    -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=mimiundmomotv-wq, O=Kaleidoskop"
+```
+
+**Keep a backup of the key file and its password** (password manager, USB stick). If either is lost, no
+updates can be published for the installed app; users would have to uninstall and reinstall.
+
 ## Versions
 
 Every delivery gets a new version in `kaleidoskop-app/Cargo.toml` (1.17.0 → 1.18.0 …); `build-apk.sh` derives

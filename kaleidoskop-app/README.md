@@ -126,4 +126,4 @@ Linux app (`src/lib.rs`, entry point `src/android.rs`); the glass pieces are sto
 - Music effects use the microphone (Android does not let apps listen to other apps' playback); the app asks
   for permission on first start.
 - Requires Android 8 or newer with Vulkan graphics.
-- The APK is signed with a development key unless you sign it with your own release key.
+- The APK is signed with the release key `~/.android/kaleidoskop-release.jks` if it exists (see "Android signing" in the top-level README), otherwise with the development key for testing.

@@ -131,7 +131,7 @@ can be switched off, also right on the menu's first page), and **shaking starts 
 swing, rainbow colors, light trails and its own beat, even without music (duration and sensitivity
 adjustable). A quick jolt pushes the stones the other way, like the loose pieces in a real
 kaleidoscope (**Rucken**, strength adjustable). While the menu is open the picture holds still.
-The APK is signed with a development key; publishing in an app store needs your own key.
+The APK is signed with the author's release key, so later versions install as updates over it.
 
 ## Uninstall
 

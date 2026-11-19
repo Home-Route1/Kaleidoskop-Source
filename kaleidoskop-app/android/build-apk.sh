@@ -35,12 +35,27 @@ echo "== Packing libraries"
 
 echo "== Aligning and signing"
 "$BT/zipalign" -P 16 -f 4 "$OUT/work/base.apk" "$OUT/work/aligned.apk"
-KS="$HOME/.android/debug.keystore"
-if [ ! -f "$KS" ]; then
-    mkdir -p "$HOME/.android"
-    "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey \
-        -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null
+# Release key (outside the repository!): KALEIDOSKOP_KEYSTORE, default ~/.android/kaleidoskop-release.jks,
+# alias "kaleidoskop". The password is read from KALEIDOSKOP_KS_PASS if set, otherwise apksigner asks for it.
+# Without a release key the APK is signed with the development key – fine for testing, not for publishing:
+# Android only installs updates signed with the same key as the installed app.
+RKS="${KALEIDOSKOP_KEYSTORE:-$HOME/.android/kaleidoskop-release.jks}"
+if [ -f "$RKS" ]; then
+    echo "   signing with the release key $RKS"
+    if [ -n "$KALEIDOSKOP_KS_PASS" ]; then
+        "$BT/apksigner" sign --ks "$RKS" --ks-key-alias kaleidoskop --ks-pass env:KALEIDOSKOP_KS_PASS --out "$APK" "$OUT/work/aligned.apk"
+    else
+        "$BT/apksigner" sign --ks "$RKS" --ks-key-alias kaleidoskop --out "$APK" "$OUT/work/aligned.apk"
+    fi
+else
+    echo "   no release key found ($RKS): signing with the development key (for testing only)"
+    KS="$HOME/.android/debug.keystore"
+    if [ ! -f "$KS" ]; then
+        mkdir -p "$HOME/.android"
+        "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" >/dev/null
+    fi
+    "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --out "$APK" "$OUT/work/aligned.apk"
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --out "$APK" "$OUT/work/aligned.apk"
 "$BT/apksigner" verify "$APK"
 ls -la "$APK"

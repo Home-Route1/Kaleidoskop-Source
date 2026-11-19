@@ -32,6 +32,14 @@ if ! command -v zig >/dev/null 2>&1; then
     export PATH="$root/.tools/zig/bin:$PATH"
 fi
 
+# Public releases must be signed with the release key (see android/build-apk.sh), never with the development key
+rks="${KALEIDOSKOP_KEYSTORE:-$HOME/.android/kaleidoskop-release.jks}"
+if [ ! -f "$rks" ] && [ -z "$KALEIDOSKOP_DEBUG_SIGN" ]; then
+    echo "Error: release key $rks not found. Create it first (see README.md, \"Android signing\")," >&2
+    echo "or set KALEIDOSKOP_DEBUG_SIGN=1 for a test build signed with the development key." >&2
+    exit 1
+fi
+
 echo "== Kaleidoskop $ver"
 cd "$app"
 echo "== Linux (glibc 2.31)"
@@ -40,6 +48,21 @@ echo "== Terminal (static)"
 cargo build --release --bin kaleidoskop-term --target x86_64-unknown-linux-musl
 echo "== Android"
 ./android/build-apk.sh
+if [ -z "$KALEIDOSKOP_DEBUG_SIGN" ]; then
+    # Check the signature; if it cannot be checked, stop rather than let it pass
+    sdk="${ANDROID_HOME:-$HOME/Android/Sdk}"
+    bt="$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)"
+    jh="${JAVA_HOME:-$(ls -d "$HOME"/.local/jdk/jdk-* 2>/dev/null | tail -1)}"
+    certs="$(JAVA_HOME="$jh" PATH="$jh/bin:$PATH" "$bt/apksigner" verify --print-certs "android/out/kaleidoskop-v$v.apk")" || {
+        echo "Error: could not verify the APK signature" >&2
+        exit 1
+    }
+    if echo "$certs" | grep -q "CN=Android Debug"; then
+        echo "Error: the APK is signed with the development key" >&2
+        exit 1
+    fi
+    echo "$certs" | grep "certificate DN" | head -1
+fi
 echo "== Third-party notices"
 mkdir -p "$dist"
 python3 tools/third_party_notices.py "$app" > "$dist/notices.tmp"
