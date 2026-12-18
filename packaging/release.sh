@@ -78,7 +78,7 @@ cp "android/out/kaleidoskop-v$v.apk" "$stage/android/"
 cp "$root/packaging/install.sh" "$root/packaging/uninstall.sh" "$stage/"
 cp "$root/packaging/INSTALL.md" "$stage/INSTALL.md"
 sed "s/@VERSION@/$v/g" "$root/packaging/README.md" > "$stage/README.md"
-cp "$root/packaging/LICENSE-binaries.txt" "$stage/LICENSE.txt"
+cp "$root/LICENSE" "$stage/LICENSE.txt"
 mv "$dist/notices.tmp" "$stage/THIRD-PARTY-NOTICES.md"
 chmod +x "$stage/kaleidoskop" "$stage/kaleidoskop-term" "$stage/install.sh" "$stage/uninstall.sh"
 

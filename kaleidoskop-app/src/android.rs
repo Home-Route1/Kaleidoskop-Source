@@ -104,7 +104,9 @@ impl Tilt {
         let (ok_tx, ok_rx) = mpsc::channel();
         let (up2, shakes2, thr2, stop2) = (up.clone(), shakes.clone(), threshold.clone(), stop.clone());
         std::thread::spawn(move || unsafe {
-            let mgr = ndk_sys::ASensorManager_getInstanceForPackage(c"de.kaleidoskop.app".as_ptr());
+            // Paketname der App; Forks setzen beim Bauen einen eigenen (KALEIDOSKOP_PACKAGE, siehe build-apk.sh)
+            let pkg = std::ffi::CString::new(option_env!("KALEIDOSKOP_PACKAGE").unwrap_or("de.kaleidoskop.app")).unwrap_or_default();
+            let mgr = ndk_sys::ASensorManager_getInstanceForPackage(pkg.as_ptr());
             if mgr.is_null() {
                 let _ = ok_tx.send(false);
                 return;

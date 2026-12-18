@@ -152,5 +152,6 @@ Blender by those scripts; the program contains no third-party artwork apart from
 
 ## License
 
-The program files are free to use and to pass on unchanged; see `LICENSE.txt`. Kaleidoskop is built on
-open-source components whose licenses and notices are collected in `THIRD-PARTY-NOTICES.md`.
+Kaleidoskop is open source under the MIT License; see `LICENSE.txt`. The source code is at
+https://github.com/Home-Route1/Kaleidoskop-Source. Kaleidoskop is built on open-source components whose licenses and notices are collected in
+`THIRD-PARTY-NOTICES.md`.

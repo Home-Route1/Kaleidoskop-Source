@@ -17,8 +17,11 @@ rm -rf "$OUT/work" && mkdir -p "$OUT/work/lib"
 VER="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 NAME="$(echo "$VER" | cut -d. -f1-2)"
 CODE="$(echo "$VER" | awk -F. '{print $1*10000 + $2*100 + $3}')"
+# Package name: forks set their own with KALEIDOSKOP_PACKAGE, so their app can be installed next to the official one
+export KALEIDOSKOP_PACKAGE="${KALEIDOSKOP_PACKAGE:-de.kaleidoskop.app}"
 sed -e "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$CODE\"/" \
-    -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"$NAME\"/" android/AndroidManifest.xml > "$OUT/work/AndroidManifest.xml"
+    -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"$NAME\"/" \
+    -e "s/package=\"[^\"]*\"/package=\"$KALEIDOSKOP_PACKAGE\"/" android/AndroidManifest.xml > "$OUT/work/AndroidManifest.xml"
 APK="$OUT/kaleidoskop-v$NAME.apk"
 
 echo "== Rust library"
@@ -26,7 +29,7 @@ cargo ndk -t arm64-v8a -t x86_64 -P 26 -o "$OUT/work/lib" build --release --lib
 
 echo "== Resources and manifest"
 "$BT/aapt2" compile --dir android/res -o "$OUT/work/res.zip"
-# Glasteile unkomprimiert lassen: sie werden beim Start direkt gelesen
+# Keep the glass pieces uncompressed: they are read directly at startup
 "$BT/aapt2" link -o "$OUT/work/base.apk" -I "$JAR" --manifest "$OUT/work/AndroidManifest.xml" \
     -A android/assets -0 bin "$OUT/work/res.zip"
 
@@ -36,16 +39,18 @@ echo "== Packing libraries"
 echo "== Aligning and signing"
 "$BT/zipalign" -P 16 -f 4 "$OUT/work/base.apk" "$OUT/work/aligned.apk"
 # Release key (outside the repository!): KALEIDOSKOP_KEYSTORE, default ~/.android/kaleidoskop-release.jks,
-# alias "kaleidoskop". The password is read from KALEIDOSKOP_KS_PASS if set, otherwise apksigner asks for it.
+# alias "kaleidoskop" (another one with KALEIDOSKOP_KEY_ALIAS). The password is read from KALEIDOSKOP_KS_PASS if
+# set, otherwise apksigner asks for it.
 # Without a release key the APK is signed with the development key – fine for testing, not for publishing:
 # Android only installs updates signed with the same key as the installed app.
 RKS="${KALEIDOSKOP_KEYSTORE:-$HOME/.android/kaleidoskop-release.jks}"
+ALIAS="${KALEIDOSKOP_KEY_ALIAS:-kaleidoskop}"
 if [ -f "$RKS" ]; then
     echo "   signing with the release key $RKS"
     if [ -n "$KALEIDOSKOP_KS_PASS" ]; then
-        "$BT/apksigner" sign --ks "$RKS" --ks-key-alias kaleidoskop --ks-pass env:KALEIDOSKOP_KS_PASS --out "$APK" "$OUT/work/aligned.apk"
+        "$BT/apksigner" sign --ks "$RKS" --ks-key-alias "$ALIAS" --ks-pass env:KALEIDOSKOP_KS_PASS --out "$APK" "$OUT/work/aligned.apk"
     else
-        "$BT/apksigner" sign --ks "$RKS" --ks-key-alias kaleidoskop --out "$APK" "$OUT/work/aligned.apk"
+        "$BT/apksigner" sign --ks "$RKS" --ks-key-alias "$ALIAS" --out "$APK" "$OUT/work/aligned.apk"
     fi
 else
     echo "   no release key found ($RKS): signing with the development key (for testing only)"

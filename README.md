@@ -4,7 +4,9 @@ A real-time kaleidoscope for Linux, Android, the terminal and the browser: Blend
 tumble with rigid-body physics in a mirror chamber, with a flight through a mirror tunnel, music reaction,
 equalizer displays and an always-OLED look. The on-screen texts are in German.
 
-This is the private source repository. Releases (program files only) are published separately.
+This is the source code. Ready-to-use program files are published in [Kaleidoskop-Releases](https://github.com/Home-Route1/Kaleidoskop-Releases/releases).
+Contributions are welcome – see [CONTRIBUTING.md](CONTRIBUTING.md); to report a security problem, see
+[SECURITY.md](SECURITY.md).
 
 ## How this was made
 
@@ -64,6 +66,6 @@ the Android version from it and the menus show it.
 
 ## License
 
-The source code is under the MIT License (`LICENSE`). Released program files are distributed under
-`packaging/LICENSE-binaries.txt` together with `THIRD-PARTY-NOTICES.md`, which `release.sh` generates with
-`kaleidoskop-app/tools/third_party_notices.py` from the dependencies actually built into the programs.
+Kaleidoskop is under the MIT License (`LICENSE`), both the source code and the released program files.
+Releases also include `THIRD-PARTY-NOTICES.md` with the licenses of all open-source components built into the
+programs; `release.sh` generates it with `kaleidoskop-app/tools/third_party_notices.py`.
