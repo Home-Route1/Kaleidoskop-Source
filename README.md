@@ -8,7 +8,7 @@ This is the private source repository. Releases (program files only) are publish
 
 ## How this was made
 
-Kaleidoskop was created with substantial help from AI. Its author came up with the idea and directed the
+Kaleidoskop was created with substantial help from AI. Steffen Berg came up with the idea and directed the
 project – what to build, how it should look and feel, what to change – and tested every version on real
 computers and phones. Almost all of the program code, the shaders, the Blender scripts and the
 documentation in this repository were written by Claude, an AI assistant made by Anthropic, in a long

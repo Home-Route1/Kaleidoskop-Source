@@ -131,7 +131,7 @@ can be switched off, also right on the menu's first page), and **shaking starts 
 swing, rainbow colors, light trails and its own beat, even without music (duration and sensitivity
 adjustable). A quick jolt pushes the stones the other way, like the loose pieces in a real
 kaleidoscope (**Rucken**, strength adjustable). While the menu is open the picture holds still.
-The APK is signed with the author's release key, so later versions install as updates over it.
+The APK is signed with Steffen Berg's release key, so later versions install as updates over it.
 
 ## Uninstall
 
@@ -142,7 +142,7 @@ The APK is signed with the author's release key, so later versions install as up
 
 ## How this was made
 
-Kaleidoskop was created with substantial help from AI. Its author came up with the idea and directed the
+Kaleidoskop was created with substantial help from AI. Steffen Berg came up with the idea and directed the
 project – what to build, how it should look and feel, what to change – and tested every version on real
 computers and phones. Almost all of the program code, the shaders, the Blender scripts that model and render
 the glass pieces, and this documentation were written by Claude, an AI assistant made by Anthropic, in a long
