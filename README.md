@@ -50,6 +50,10 @@ Created once with:
     -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=mimiundmomotv-wq, O=Kaleidoskop"
 ```
 
+The existing key was created with `CN=mimiundmomotv-wq`, the GitHub account's former name (now `Home-Route1`).
+That name is only a label inside the certificate: **never create a new key because of it**, or the installed
+app could no longer be updated.
+
 **Keep a backup of the key file and its password** (password manager, USB stick). If either is lost, no
 updates can be published for the installed app; users would have to uninstall and reinstall.
 

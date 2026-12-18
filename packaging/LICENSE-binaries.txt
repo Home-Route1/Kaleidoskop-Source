@@ -1,6 +1,6 @@
 Kaleidoskop – license for the released program files
 
-Copyright (c) 2026 mimiundmomotv-wq
+Copyright (c) 2026 Home-Route1
 
 This license covers the released program files of Kaleidoskop: the Linux programs, the Android app (APK),
 the browser version (HTML file), the glass-piece data and the accompanying documents.
